@@ -81,7 +81,11 @@ fails with `release not found`, finish that release at Step 8, **On success**,
 with `<version>` as the version of `<tag>`.
 
 **A tag that never reached npm.** When `<tag>` is not `v` + the `npm view`
-version, the publish of `<tag>` has not reached npm. Find its run with
+version, the publish of `<tag>` has not reached npm. First run
+`git ls-remote --tags origin <tag>`. If it prints nothing, the tag is only on this
+computer, and nothing was published: delete it with `git tag -d <tag>` and start
+Step 1 again, which then finds a release commit with no tag. Otherwise find its run
+with
 `gh run list --workflow=release.yml --branch <tag> --limit=1`, and choose by its
 state:
 
@@ -116,8 +120,8 @@ with a version that was never published. After the checks above, compare the
 `package.json` version with npm. When it is above the npm version and
 `git tag -l v<package.json version>` prints nothing, this run has an **untagged
 version**: the `package.json` version. No publish used its number, so the number is
-still free, and this run finishes that release instead of skipping it. Tell the
-user. A re-cut can have an untagged version too. `<last-tag>` stays as set above.
+still free, and this run ships that release, under the same number unless Step 2
+gives a higher one. Tell the user. A re-cut can have an untagged version too. `<last-tag>` stays as set above.
 Steps 2, 3, 4 and 6 say what changes.
 
 Then collect the commits since the last tag. If there is **no** prior tag, use the
@@ -189,7 +193,8 @@ Conventions to follow:
   bullets only for the commits after its tag, and remove its heading.
 - With an untagged version, `CHANGELOG.md` already has a section for it. Keep its
   bullets, add bullets only for the commits after its newest release commit
-  (`chore: release v<untagged version>`), and replace its heading with the heading
+  (`chore: release v<untagged version>`), correct or remove a bullet that those
+  commits make false, as a revert does, and replace its heading with the heading
   of the agreed version and today's date. In a re-cut, this rule replaces the one
   above: that section already holds the bullets of the failed version.
 
@@ -241,7 +246,8 @@ should be in this commit. `dist/` is gitignored and must not be staged.
 
 With an untagged version, Step 4 can leave no file changed: the number, the
 section, the date and the docs are all still right. Then, after a green Step 5,
-skip the commit and the push, and go to Step 7, which tags `HEAD`.
+skip only the commit. Still run the push, because the release commit can be local
+only, and go to Step 7, which tags `HEAD`.
 
 ## Step 7 — Tag, then open a DRAFT GitHub Release (explicit confirmation required)
 
@@ -256,8 +262,8 @@ git tag v<version>
 git push origin v<version>      # ← triggers release.yml → npm publish
 ```
 
-Double-check the tag matches `package.json` before pushing: `v` + the version you
-just committed. If they don't match, stop — fix the mismatch first.
+Double-check the tag matches `package.json` before pushing: `v` + its `version` at
+`HEAD`. If they don't match, stop — fix the mismatch first.
 
 Then immediately create the GitHub Release **as a draft**. It stays a draft until
 the npm publish actually succeeds (Step 8), so a failed publish never leaves a
