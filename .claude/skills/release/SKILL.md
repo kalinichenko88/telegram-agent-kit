@@ -84,10 +84,9 @@ with `<version>` as the version of `<tag>`.
 version, the publish of `<tag>` has not reached npm. First run
 `git ls-remote --tags origin <tag>`. If it prints nothing, the tag is only on this
 computer, and nothing was published: delete it with `git tag -d <tag>` and start
-Step 1 again, which then finds a release commit with no tag. Otherwise find its run
-with
-`gh run list --workflow=release.yml --branch <tag> --limit=1`, and choose by its
-state:
+Step 1 again, which then finds a release commit with no tag. Otherwise find its
+run with `gh run list --workflow=release.yml --branch <tag> --limit=1`, and choose
+by its state:
 
 - **Still running, or succeeded:** the publish is not done yet, or the registry
   lags. Do not start a new release: finish that one at Step 8, with `<version>` as
@@ -121,8 +120,8 @@ with a version that was never published. After the checks above, compare the
 `git tag -l v<package.json version>` prints nothing, this run has an **untagged
 version**: the `package.json` version. No publish used its number, so the number is
 still free, and this run ships that release, under the same number unless Step 2
-gives a higher one. Tell the user. A re-cut can have an untagged version too. `<last-tag>` stays as set above.
-Steps 2, 3, 4 and 6 say what changes.
+gives a higher one. Tell the user. A re-cut can have an untagged version too.
+`<last-tag>` stays as set above. Steps 2, 3, 4 and 6 say what changes.
 
 Then collect the commits since the last tag. If there is **no** prior tag, use the
 whole history (`git log --oneline`) — this is the first release.
