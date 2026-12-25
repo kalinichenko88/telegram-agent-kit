@@ -81,9 +81,12 @@ fails with `release not found`, finish that release at Step 8, **On success**,
 with `<version>` as the version of `<tag>`.
 
 **A tag that never reached npm.** When `<tag>` is not `v` + the `npm view`
-version, the publish of `<tag>` has not reached npm. Find its run with
-`gh run list --workflow=release.yml --branch <tag> --limit=1`, and choose by its
-state:
+version, the publish of `<tag>` has not reached npm. First run
+`git ls-remote --tags origin <tag>`. If it prints nothing, the tag is only on this
+computer, and nothing was published: delete it with `git tag -d <tag>` and start
+Step 1 again, which then finds a release commit with no tag. Otherwise find its
+run with `gh run list --workflow=release.yml --branch <tag> --limit=1`, and choose
+by its state:
 
 - **Still running, or succeeded:** the publish is not done yet, or the registry
   lags. Do not start a new release: finish that one at Step 8, with `<version>` as
@@ -109,6 +112,16 @@ in this one. In every other case, `<last-tag>` below is `<tag>`.
 
 When a release finished at Step 8 this way, start again at the preconditions for
 the commits after its tag.
+
+**A release commit with no tag.** Step 6 pushes the release commit before Step 7
+asks for the tag, so a no at Step 7, or a session that ends there, leaves `main`
+with a version that was never published. After the checks above, compare the
+`package.json` version with npm. When it is above the npm version and
+`git tag -l v<package.json version>` prints nothing, this run has an **untagged
+version**: the `package.json` version. No publish used its number, so the number is
+still free, and this run ships that release, under the same number unless Step 2
+gives a higher one. Tell the user. A re-cut can have an untagged version too.
+`<last-tag>` stays as set above. Steps 2, 3, 4 and 6 say what changes.
 
 Then collect the commits since the last tag. If there is **no** prior tag, use the
 whole history (`git log --oneline`) — this is the first release.
@@ -138,10 +151,15 @@ specially (anything may change in `0.x`, so breaking changes don't force a major
 - `feat:` → **minor**
 - everything else → **patch**
 
-**Re-cut.** Apply the rules to the npm version, not to the `package.json` version,
-which is the failed one. If the result is not above the failed version, propose the
+**Re-cut.** Apply the rules to the npm version, not to the `package.json` version.
+If the result is not above the failed version (the version of `<tag>`), propose the
 next patch of the failed version: npm has `0.9.2`, `v0.10.0` failed, the range
 holds `feat` → minor → `0.10.0`, not above → `0.10.1`.
+
+**Untagged version.** Apply the rules to the npm version, in a re-cut too, and
+propose the higher of the result and the untagged version. npm has `0.9.2`, and
+`0.10.0` is untagged: a range with `feat` → `0.10.0`, the same number again. npm has
+`0.9.2`, and `0.9.3` is untagged: a `feat` after its release commit → `0.10.0`.
 
 State the proposed new version explicitly and get a yes (or an override) before
 editing files. This is the only judgement call in the flow — don't skip the confirm.
@@ -172,11 +190,19 @@ Conventions to follow:
 - In a re-cut, `CHANGELOG.md` already has a section for the failed version, which
   is not on npm. Keep its bullets for the commits of the failed version, add
   bullets only for the commits after its tag, and remove its heading.
+- With an untagged version, `CHANGELOG.md` already has a section for it. Keep its
+  bullets, add bullets only for the commits after its newest release commit
+  (`chore: release v<untagged version>`), correct or remove a bullet that those
+  commits make false, as a revert does, and replace its heading with the heading
+  of the agreed version and today's date. In a re-cut, this rule replaces the one
+  above: that section already holds the bullets of the failed version.
 
 ## Step 4 — Apply the edits
 
-1. Bump `version` in `package.json` to the agreed value.
-2. Prepend the new section to `CHANGELOG.md`.
+1. Bump `version` in `package.json` to the agreed value. An untagged version that
+   keeps its number needs no bump.
+2. Prepend the new section to `CHANGELOG.md`, or edit the existing one as Step 3
+   says for a re-cut or an untagged version.
 3. Check `README.md` and the guides in `docs/guides/` (the API reference above all)
    against the `feat:` / `feat!:` / `BREAKING CHANGE` commits from Step 1 — a new
    public export, option, or changed default that they don't mention (or document
@@ -217,6 +243,11 @@ git push origin main
 Only `package.json`, `CHANGELOG.md` and (when touched) `README.md` and `docs/guides/`
 should be in this commit. `dist/` is gitignored and must not be staged.
 
+With an untagged version, Step 4 can leave no file changed: the number, the
+section, the date and the docs are all still right. Then, after a green Step 5,
+skip only the commit. Still run the push, because the release commit can be local
+only, and go to Step 7, which tags `HEAD`.
+
 ## Step 7 — Tag, then open a DRAFT GitHub Release (explicit confirmation required)
 
 This is the irreversible step. **Before tagging, ask the user to confirm in plain
@@ -230,8 +261,8 @@ git tag v<version>
 git push origin v<version>      # ← triggers release.yml → npm publish
 ```
 
-Double-check the tag matches `package.json` before pushing: `v` + the version you
-just committed. If they don't match, stop — fix the mismatch first.
+Double-check the tag matches `package.json` before pushing: `v` + its `version` at
+`HEAD`. If they don't match, stop — fix the mismatch first.
 
 Then immediately create the GitHub Release **as a draft**. It stays a draft until
 the npm publish actually succeeds (Step 8), so a failed publish never leaves a
